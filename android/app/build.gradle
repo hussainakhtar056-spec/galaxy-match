@@ -47,7 +47,10 @@ android {
             if (hasSigning) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled true
+            // Code shrinking (R8) is off: with it on, the Play build crashed at
+            // launch while the unshrunk test build ran fine. A WebView game gains
+            // almost nothing from shrinking.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
