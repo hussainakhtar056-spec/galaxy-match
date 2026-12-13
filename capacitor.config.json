@@ -1,0 +1,8 @@
+{
+  "appId": "com.akhtar.galaxymatch",
+  "appName": "Galaxy Match",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0a0820"
+  }
+}

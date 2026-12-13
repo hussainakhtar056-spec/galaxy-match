@@ -1,0 +1,106 @@
+// Google AdMob ads + consent popup (via @capacitor-community/admob).
+// Runs only inside the Android app; in a normal browser every call is a no-op
+// (the "+5 moves" button then works without an ad, for testing).
+(() => {
+  "use strict";
+
+  // ===================== CONFIG =====================
+  // TEST IDs from Google — safe while developing. Before release, put your own
+  // ad unit IDs from the AdMob console here, set TESTING to false, and change the
+  // App ID in android/app/src/main/res/values/strings.xml (admob_app_id).
+  const TESTING = true;
+  const INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712"; // test interstitial
+  const REWARDED_ID = "ca-app-pub-3940256099942544/5224354917"; // test rewarded
+  const INTERSTITIAL_EVERY = 3; // one interstitial every N level starts...
+  const FIRST_LEVEL_WITH_ADS = 4; // ...but never before this level
+  // ==================================================
+
+  const cap = window.Capacitor;
+  const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const AdMob = isNative ? cap.registerPlugin("AdMob") : null;
+
+  let canRequestAds = false, ready = false, listening = false;
+  let interstitialReady = false, rewardedReady = false;
+  let levelStarts = 0;
+  let pendingReward = null; // { earned, resolve } while a rewarded ad is on screen
+  const log = (...a) => console.log("[ads]", ...a);
+
+  async function gatherConsent() {
+    // Shows Google's consent popup where the law requires it (EEA, UK, Switzerland, some US states).
+    let info = await AdMob.requestConsentInfo(TESTING ? { debugGeography: 0 } : {});
+    if (!info.canRequestAds && info.isConsentFormAvailable && info.status === "REQUIRED") info = await AdMob.showConsentForm();
+    canRequestAds = !!info.canRequestAds;
+    const btn = document.getElementById("privacyBtn");
+    if (btn) btn.classList.toggle("hidden", info.privacyOptionsRequirementStatus !== "REQUIRED");
+    log("consent", info);
+  }
+
+  async function prepareInterstitial() {
+    try { await AdMob.prepareInterstitial({ adId: INTERSTITIAL_ID, isTesting: TESTING }); interstitialReady = true; }
+    catch (e) { interstitialReady = false; log("interstitial load failed", e); }
+  }
+  async function prepareRewarded() {
+    try { await AdMob.prepareRewardVideoAd({ adId: REWARDED_ID, isTesting: TESTING }); rewardedReady = true; }
+    catch (e) { rewardedReady = false; log("rewarded load failed", e); setTimeout(prepareRewarded, 30000); }
+  }
+  function finishReward() {
+    if (!pendingReward) return;
+    const { earned, resolve } = pendingReward; pendingReward = null;
+    resolve(earned); prepareRewarded();
+  }
+
+  async function startAds() {
+    if (ready || !canRequestAds) return;
+    await AdMob.initialize({ initializeForTesting: TESTING });
+    if (!listening) {
+      listening = true;
+      await AdMob.addListener("interstitialAdDismissed", prepareInterstitial);
+      await AdMob.addListener("interstitialAdFailedToShow", prepareInterstitial);
+      // Rewarded: the reward event fires only if the video was watched; dismiss fires either way.
+      await AdMob.addListener("onRewardedVideoAdReward", () => pendingReward && (pendingReward.earned = true));
+      await AdMob.addListener("onRewardedVideoAdDismissed", finishReward);
+      await AdMob.addListener("onRewardedVideoAdFailedToShow", finishReward);
+    }
+    ready = true;
+    prepareInterstitial(); prepareRewarded();
+  }
+
+  async function start() {
+    if (!AdMob) return;
+    try { await gatherConsent(); } catch (e) { log("consent error", e); }
+    try { await startAds(); } catch (e) { log("ads error", e); }
+  }
+
+  window.Ads = {
+    native: isNative,
+    // Called by the game every time a level starts.
+    onLevelStart(level) {
+      if (!AdMob || !ready || level < FIRST_LEVEL_WITH_ADS) return;
+      levelStarts++;
+      if (levelStarts % INTERSTITIAL_EVERY === 0 && interstitialReady) {
+        interstitialReady = false;
+        AdMob.showInterstitial().catch(e => { log("interstitial show failed", e); prepareInterstitial(); });
+      }
+    },
+    // Is a rewarded video ready? (In a browser: always, with a pretend ad.)
+    rewardedAvailable() { return AdMob ? ready && rewardedReady : true; },
+    // Shows a rewarded video. Resolves true only if the player watched it to the end.
+    showRewarded() {
+      if (!AdMob) return new Promise(r => setTimeout(() => r(true), 600));
+      if (!ready || !rewardedReady || pendingReward) return Promise.resolve(false);
+      rewardedReady = false;
+      return new Promise(resolve => {
+        pendingReward = { earned: false, resolve };
+        AdMob.showRewardVideoAd().then(() => pendingReward && (pendingReward.earned = true)).catch(e => { log("rewarded show failed", e); finishReward(); });
+      });
+    },
+    // "Privacy settings" button: lets players change their ad consent.
+    async openPrivacyOptions() {
+      if (!AdMob) return;
+      try { await AdMob.showPrivacyOptionsForm(); await gatherConsent(); await startAds(); }
+      catch (e) { log("privacy options error", e); }
+    },
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
