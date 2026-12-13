@@ -5,12 +5,22 @@
   "use strict";
 
   // ===================== CONFIG =====================
-  // TEST IDs from Google — safe while developing. Before release, put your own
-  // ad unit IDs from the AdMob console here, set TESTING to false, and change the
-  // App ID in android/app/src/main/res/values/strings.xml (admob_app_id).
+  // TESTING = true  -> Google's demo ad units (always fill, safe to tap). Use this
+  //                    for the closed test: real ads only serve once the app is
+  //                    public on Google Play and linked/approved in AdMob.
+  // TESTING = false -> the real Galaxy Match ad units below (earn money). Switch
+  //                    this before the production release.
   const TESTING = true;
-  const INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712"; // test interstitial
-  const REWARDED_ID = "ca-app-pub-3940256099942544/5224354917"; // test rewarded
+  const REAL_IDS = {
+    interstitial: "ca-app-pub-9092042186843554/3786318171", // Galaxy Interstitial
+    rewarded: "ca-app-pub-9092042186843554/5819399231", // Galaxy Rewarded (+5 moves)
+  };
+  const TEST_IDS = {
+    interstitial: "ca-app-pub-3940256099942544/1033173712", // Google demo interstitial
+    rewarded: "ca-app-pub-3940256099942544/5224354917", // Google demo rewarded
+  };
+  const INTERSTITIAL_ID = TESTING ? TEST_IDS.interstitial : REAL_IDS.interstitial;
+  const REWARDED_ID = TESTING ? TEST_IDS.rewarded : REAL_IDS.rewarded;
   const INTERSTITIAL_EVERY = 3; // one interstitial every N level starts...
   const FIRST_LEVEL_WITH_ADS = 4; // ...but never before this level
   // ==================================================

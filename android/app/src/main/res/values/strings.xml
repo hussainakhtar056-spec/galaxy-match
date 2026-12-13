@@ -5,5 +5,5 @@
     <string name="package_name">com.akhtar.galaxymatch</string>
     <string name="custom_url_scheme">com.akhtar.galaxymatch</string>
     <!-- AdMob App ID. This is Google's TEST App ID; replace with your own (ca-app-pub-XXXX~YYYY) before release. -->
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_app_id">ca-app-pub-9092042186843554~8252497599</string>
 </resources>
