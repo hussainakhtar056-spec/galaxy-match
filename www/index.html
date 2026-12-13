@@ -978,7 +978,16 @@ $('moreBtn').addEventListener('click', async () => {
   if (extraUsed) return;
   const btn = $('moreBtn');
   if (window.Ads && window.Ads.native) {
-    if (!window.Ads.rewardedAvailable()) { $('moreNote').textContent = 'The video is not ready yet. Check your internet and try again.'; return; }
+    if (!window.Ads.rewardedAvailable()) {
+      $('moreNote').textContent = 'Loading video…'; btn.disabled = true;
+      const got = window.Ads.waitForRewarded ? await window.Ads.waitForRewarded(8000) : false;
+      btn.disabled = false;
+      if (!got) {
+        const s = window.Ads.status ? window.Ads.status() : '';
+        $('moreNote').textContent = 'The video is not ready yet. Check your internet and try again.' + (s ? ' [' + s + ']' : '');
+        return;
+      }
+    }
     btn.disabled = true; const ok = await window.Ads.showRewarded(); btn.disabled = false;
     if (!ok) { $('moreNote').textContent = 'Watch the whole video to get 5 extra moves.'; return; }
   }

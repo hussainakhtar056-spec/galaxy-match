@@ -29,17 +29,25 @@
   const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const AdMob = isNative ? cap.registerPlugin("AdMob") : null;
 
-  let canRequestAds = false, ready = false, listening = false;
-  let interstitialReady = false, rewardedReady = false;
+  let canRequestAds = false, ready = false, listening = false, starting = false;
+  let interstitialReady = false, rewardedReady = false, rewardedLoading = false;
+  let lastIssue = "starting"; // short reason, shown next to "not ready" in test builds
   let levelStarts = 0;
   let pendingReward = null; // { earned, resolve } while a rewarded ad is on screen
   const log = (...a) => console.log("[ads]", ...a);
+  const note = (s) => { lastIssue = s; log(s); };
+  const errText = (e) => {
+    if (!e) return "?";
+    const m = e.message || e.errorMessage || e.code || (typeof e === "string" ? e : JSON.stringify(e));
+    return String(m).slice(0, 90);
+  };
 
   async function gatherConsent() {
     // Shows Google's consent popup where the law requires it (EEA, UK, Switzerland, some US states).
     let info = await AdMob.requestConsentInfo(TESTING ? { debugGeography: 0 } : {});
     if (!info.canRequestAds && info.isConsentFormAvailable && info.status === "REQUIRED") info = await AdMob.showConsentForm();
     canRequestAds = !!info.canRequestAds;
+    note("consent " + info.status + (canRequestAds ? "" : " (ads not allowed yet)"));
     const btn = document.getElementById("privacyBtn");
     if (btn) btn.classList.toggle("hidden", info.privacyOptionsRequirementStatus !== "REQUIRED");
     log("consent", info);
@@ -50,8 +58,11 @@
     catch (e) { interstitialReady = false; log("interstitial load failed", e); }
   }
   async function prepareRewarded() {
-    try { await AdMob.prepareRewardVideoAd({ adId: REWARDED_ID, isTesting: TESTING }); rewardedReady = true; }
-    catch (e) { rewardedReady = false; log("rewarded load failed", e); setTimeout(prepareRewarded, 30000); }
+    if (rewardedLoading || rewardedReady) return;
+    rewardedLoading = true;
+    try { await AdMob.prepareRewardVideoAd({ adId: REWARDED_ID, isTesting: TESTING }); rewardedReady = true; note("video ready"); }
+    catch (e) { rewardedReady = false; note("video load failed: " + errText(e)); setTimeout(prepareRewarded, 15000); }
+    finally { rewardedLoading = false; }
   }
   function finishReward() {
     if (!pendingReward) return;
@@ -76,9 +87,13 @@
   }
 
   async function start() {
-    if (!AdMob) return;
-    try { await gatherConsent(); } catch (e) { log("consent error", e); }
-    try { await startAds(); } catch (e) { log("ads error", e); }
+    if (!AdMob || starting || ready) return;
+    starting = true;
+    try { await gatherConsent(); } catch (e) { note("consent error: " + errText(e)); }
+    try { await startAds(); } catch (e) { note("ads start error: " + errText(e)); }
+    starting = false;
+    // Consent or start-up failed (e.g. no internet at launch): try again a bit later.
+    if (!ready) setTimeout(start, 20000);
   }
 
   window.Ads = {
@@ -104,6 +119,19 @@
         AdMob.showRewardVideoAd().then(() => pendingReward && (pendingReward.earned = true)).catch(e => { log("rewarded show failed", e); finishReward(); });
       });
     },
+    // Waits up to `ms` for a rewarded video to finish loading (starts loading it if needed).
+    async waitForRewarded(ms) {
+      if (!AdMob) return true;
+      if (!ready) start(); else prepareRewarded();
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (ready && rewardedReady) return true;
+        await new Promise(r => setTimeout(r, 300));
+      }
+      return ready && rewardedReady;
+    },
+    // Short ad status for test builds (empty in the store build).
+    status() { return TESTING ? lastIssue : ""; },
     // "Privacy settings" button: lets players change their ad consent.
     async openPrivacyOptions() {
       if (!AdMob) return;
