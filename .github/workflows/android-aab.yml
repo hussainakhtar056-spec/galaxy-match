@@ -131,7 +131,8 @@ jobs:
           AAB=$(ls android/app/build/outputs/bundle/release/*.aab)
           OUT="galaxymatch-${{ github.run_number }}.aab"
           cp "$AAB" "$OUT"
-          gh release create "build-${{ github.run_number }}" "$OUT" \
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk)
+          gh release create "build-${{ github.run_number }}" "$OUT" "$APK" \
             --draft --target "${{ github.sha }}" \
             --title "Galaxy Match build ${{ github.run_number }}" \
             --notes "Signed AAB for Google Play (versionCode ${{ github.run_number }})."
