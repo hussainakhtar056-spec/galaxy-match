@@ -5,6 +5,9 @@ on:
     branches: ["**"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -116,3 +119,20 @@ jobs:
           name: galaxymatch-aab-${{ github.run_number }}-${{ env.SUFFIX }}
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+
+      # Also attach the signed AAB to a DRAFT release, so it can be downloaded
+      # as a plain .aab file on a phone (no zip to extract). Draft releases are
+      # only visible to people with write access to the repo.
+      - name: Attach AAB to a draft release (direct download)
+        if: env.SIGNED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          AAB=$(ls android/app/build/outputs/bundle/release/*.aab)
+          OUT="galaxymatch-${{ github.run_number }}.aab"
+          cp "$AAB" "$OUT"
+          gh release create "build-${{ github.run_number }}" "$OUT" \
+            --draft --target "${{ github.sha }}" \
+            --title "Galaxy Match build ${{ github.run_number }}" \
+            --notes "Signed AAB for Google Play (versionCode ${{ github.run_number }})."
+          echo "### 📦 Direct download: Releases > Galaxy Match build ${{ github.run_number }} > $OUT" >> "$GITHUB_STEP_SUMMARY"
